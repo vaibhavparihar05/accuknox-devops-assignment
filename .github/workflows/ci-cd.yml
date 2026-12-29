@@ -1,0 +1,67 @@
+name: Wisecow CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "problem1-wisecow-k8s/**"
+      - ".github/workflows/ci-cd.yml"
+  pull_request:
+    paths:
+      - "problem1-wisecow-k8s/**"
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set image name (Docker Hub user from secrets)
+        id: meta
+        run: echo "image=${{ secrets.DOCKERHUB_USERNAME }}/wisecow:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        run: docker build -t "${{ steps.meta.outputs.image }}" problem1-wisecow-k8s
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name wisecow -p 4499:4499 "${{ steps.meta.outputs.image }}"
+          for i in $(seq 1 15); do
+            if curl -fs http://localhost:4499/ > /dev/null; then echo "app is up"; exit 0; fi
+            sleep 2
+          done
+          docker logs wisecow; exit 1
+
+      # Push only from main, never from pull requests.
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push image
+        if: github.event_name == 'push'
+        run: docker push "${{ steps.meta.outputs.image }}"
+
+  deploy:
+    needs: build-and-push
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl (kubeconfig stored as a secret)
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG }}" | base64 -d > ~/.kube/config
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f problem1-wisecow-k8s/k8s/service.yaml
+          kubectl apply -f problem1-wisecow-k8s/k8s/deployment.yaml
+          kubectl apply -f problem1-wisecow-k8s/k8s/ingress.yaml
+          kubectl set image deployment/wisecow wisecow="${{ needs.build-and-push.outputs.image }}"
+          kubectl rollout status deployment/wisecow --timeout=120s
