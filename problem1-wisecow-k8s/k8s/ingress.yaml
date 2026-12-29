@@ -1,0 +1,42 @@
+# Ingress: routes external HTTP/HTTPS traffic from a domain name
+# to the Wisecow Service inside the cluster.
+# Requires an Ingress controller (e.g. ingress-nginx) in the cluster.
+#
+# Apply with: kubectl apply -f k8s/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wisecow-ingress
+  labels:
+    app: wisecow
+  annotations:
+    # Use the NGINX ingress controller.
+    kubernetes.io/ingress.class: nginx
+    # Uncomment the next two lines if cert-manager is installed:
+    # it will automatically obtain a free Let's Encrypt TLS
+    # certificate for the host below and renew it before expiry.
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  # --- TLS (HTTPS) - optional -------------------------------------
+  # With cert-manager, this block is enough: the certificate is
+  # created automatically and stored in the named Secret.
+  # Without cert-manager, create the Secret manually:
+  #   kubectl create secret tls wisecow-tls \
+  #     --cert=path/to/cert.pem --key=path/to/key.pem
+  tls:
+    - hosts:
+        - wisecow.example.com
+      secretName: wisecow-tls
+  rules:
+    # Replace with a domain you control, pointing (DNS A record)
+    # at the Ingress controller's external IP.
+    - host: wisecow.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: wisecow-service
+                port:
+                  number: 80

@@ -1,0 +1,24 @@
+# Service: gives the Wisecow pods one stable address.
+# Pods come and go (and their IPs change), but the Service name/IP
+# stays fixed and load-balances requests across healthy pods.
+#
+# Apply with: kubectl apply -f k8s/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: wisecow-service
+  labels:
+    app: wisecow
+spec:
+  # ClusterIP = reachable inside the cluster only. External users
+  # reach it through the Ingress (see ingress.yaml). For a quick
+  # local test without Ingress, change this to NodePort or run:
+  #   kubectl port-forward service/wisecow-service 4499:80
+  type: ClusterIP
+  selector:
+    # Send traffic to pods with this label (the Deployment's pods).
+    app: wisecow
+  ports:
+    - name: http
+      port: 80          # port the Service listens on
+      targetPort: 4499  # port the container actually serves on

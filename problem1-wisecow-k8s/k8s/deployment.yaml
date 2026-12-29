@@ -1,0 +1,62 @@
+# Deployment: tells Kubernetes "keep N copies (pods) of Wisecow running".
+# If a pod crashes, Kubernetes automatically starts a replacement.
+#
+# Apply with: kubectl apply -f k8s/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wisecow
+  labels:
+    app: wisecow
+spec:
+  # Run 2 copies so the app stays up if one pod/node fails,
+  # and traffic is load-balanced between them by the Service.
+  replicas: 2
+  selector:
+    # The Deployment manages pods carrying this label.
+    matchLabels:
+      app: wisecow
+  template:
+    metadata:
+      labels:
+        app: wisecow
+    spec:
+      containers:
+        - name: wisecow
+          # Image built by the CI/CD pipeline and pushed to Docker Hub.
+          # Replace "vaibhavparihar" with your Docker Hub username.
+          # The pipeline tags each build with the git commit SHA and
+          # updates this tag automatically during deploy.
+          image: vaibhavparihar/wisecow:latest
+          ports:
+            - containerPort: 4499
+          # Resource requests = what the pod is guaranteed.
+          # Resource limits   = the maximum it may use.
+          # This stops one pod from starving others on the same node.
+          resources:
+            requests:
+              cpu: "100m"      # 0.1 CPU core
+              memory: "64Mi"
+            limits:
+              cpu: "250m"      # 0.25 CPU core
+              memory: "128Mi"
+          # Readiness probe: "is the app ready to receive traffic?"
+          # The Service only sends requests to ready pods.
+          readinessProbe:
+            tcpSocket:
+              port: 4499
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          # Liveness probe: "is the app still alive?"
+          # If this keeps failing, Kubernetes restarts the container.
+          livenessProbe:
+            tcpSocket:
+              port: 4499
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          # Run as a non-root user inside the container (matches the
+          # USER instruction in the Dockerfile) for better security.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
