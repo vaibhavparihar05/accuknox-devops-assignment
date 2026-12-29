@@ -1,0 +1,1 @@
+psutil>=5.9  # optional: system_health.py falls back to /proc without it
